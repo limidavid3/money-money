@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>分帳程式</title>
+<title>分帳小工具</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f5f3; color: #1a1a1a; min-height: 100vh; }
   .app { max-width: 680px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
-  h1 { font-size: 22px; font-weight: 500; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 8px; }
+  h1 { font-size: 22px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e0e0d8; margin-bottom: 1.5rem; }
   .tab { padding: 8px 16px; font-size: 14px; cursor: pointer; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; color: #666; background: transparent; font-family: inherit; }
   .tab.active { border-color: #e0e0d8; border-bottom-color: #f5f5f3; color: #1a1a1a; font-weight: 500; background: #f5f5f3; margin-bottom: -1px; }
@@ -31,7 +31,7 @@
   .btn-danger { background: transparent; border: 1px solid #e5b8b8; color: #c53030; font-size: 12px; height: 26px; padding: 0 8px; border-radius: 6px; cursor: pointer; font-family: inherit; }
   .btn-danger:hover { background: #fef2f2; }
   .member-tag { display: inline-flex; align-items: center; gap: 6px; background: #f0f0ec; border: 1px solid #e0e0d8; border-radius: 20px; padding: 4px 10px 4px 12px; font-size: 13px; margin: 3px; }
-  .tag-remove { cursor: pointer; font-size: 18px; color: #999; line-height: 1; border: none; background: none; padding: 0; line-height: 0.9; }
+  .tag-remove { cursor: pointer; font-size: 18px; color: #999; border: none; background: none; padding: 0; line-height: 0.9; }
   .tag-remove:hover { color: #c53030; }
   .tags-area { min-height: 44px; padding: 6px; border: 1px solid #e0e0d8; border-radius: 8px; margin-bottom: 0.75rem; }
   .expense-item { display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #f0f0ec; font-size: 14px; }
@@ -40,6 +40,8 @@
   .amount { font-weight: 500; font-size: 15px; }
   .settlement-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f0f0ec; font-size: 14px; }
   .settlement-row:last-child { border-bottom: none; }
+  .settlement-row.paid { opacity: 0.4; }
+  .settlement-row.paid .amt-badge { background: #f0f0ec; color: #888; }
   .arrow { color: #aaa; margin: 0 8px; }
   .amt-badge { font-weight: 500; color: #0F6E56; background: #E1F5EE; padding: 4px 12px; border-radius: 20px; font-size: 13px; }
   .cb-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
@@ -56,24 +58,33 @@
   .select-all-btn:hover { color: #333; }
   .page { display: none; }
   .page.active { display: block; }
-  .payer-tag { display: inline-flex; align-items: center; gap: 4px; background: #f0f0ec; border-radius: 20px; padding: 2px 8px; font-size: 12px; font-weight: 500; }
   .subtotal { padding-top: 8px; font-size: 13px; color: #888; font-weight: 500; border-top: 1px dashed #e8e8e4; margin-top: 4px; }
   .settled-msg { text-align: center; padding: 2rem; color: #0F6E56; font-size: 15px; }
-  .settlement-row.paid { opacity: 0.4; }
-  .settlement-row.paid .amt-badge { background: #f0f0ec; color: #888; }
-  .paid-check { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: #888; white-space: nowrap; flex-shrink: 0; user-select: none; }
-  .paid-check input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: #0F6E56; }
-  .paid-check.done { color: #0F6E56; font-weight: 500; }
   .cb-split-area { border: 1px solid #e0e0d8; border-radius: 8px; padding: 10px 12px; margin-bottom: 0.75rem; }
   .cb-split-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .cb-split-label { font-size: 13px; color: #666; }
+  .paid-check { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: #888; white-space: nowrap; flex-shrink: 0; user-select: none; }
+  .paid-check input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: #0F6E56; }
+  .paid-check.done { color: #0F6E56; font-weight: 500; }
+  #status-bar { font-size: 12px; padding: 5px 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px; }
+  #status-bar.connecting { background: #fef9e7; color: #856404; border: 1px solid #f0d060; }
+  #status-bar.connected { background: #E1F5EE; color: #0F6E56; border: 1px solid #9fe1cb; }
+  #status-bar.error { background: #fef2f2; color: #c53030; border: 1px solid #f5c4c4; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 </style>
 </head>
 <body>
 <div class="app">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;">
-    <h1 style="margin-bottom:0">💸 分帳程式</h1>
-    <button class="btn" onclick="resetAll()" style="font-size:13px;border:1px solid #e5b8b8;color:#c53030;background:transparent;">🗑 重置所有資料</button>
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+    <h1>💸 分帳小工具</h1>
+    <button class="btn" onclick="resetAll()" style="font-size:13px;border:1px solid #e5b8b8;color:#c53030;background:transparent;">🗑 重置</button>
+  </div>
+  <div style="margin-bottom:0.75rem;">
+    <span id="status-bar" class="connecting"><span class="dot"></span><span id="status-text">連線中...</span></span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:1.25rem;">
+    <span style="font-size:13px;color:#666;white-space:nowrap;">群組名稱</span>
+    <input type="text" id="group-name-input" placeholder="輸入這次分帳的群組名稱…" style="flex:1;height:36px;" oninput="saveGroupName()" />
   </div>
 
   <div class="tabs">
@@ -83,7 +94,6 @@
     <button class="tab" onclick="showTab('settle')">🧮 結算</button>
   </div>
 
-  <!-- 成員 -->
   <div id="page-members" class="page active">
     <div class="card">
       <h3>新增成員</h3>
@@ -97,7 +107,6 @@
     </div>
   </div>
 
-  <!-- 代墊款項 -->
   <div id="page-expenses" class="page">
     <div class="card">
       <h3>新增代墊款項</h3>
@@ -124,12 +133,10 @@
     </div>
   </div>
 
-  <!-- 明細總覽 -->
   <div id="page-all-expenses" class="page">
     <div id="all-expenses-list"></div>
   </div>
 
-  <!-- 結算 -->
   <div id="page-settle" class="page">
     <div class="summary-grid" id="summary-grid"></div>
     <div class="card">
@@ -139,15 +146,68 @@
   </div>
 </div>
 
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
 <script>
-let members = JSON.parse(localStorage.getItem('split_members') || '[]');
-let expenses = JSON.parse(localStorage.getItem('split_expenses') || '[]');
-let paidTxns = JSON.parse(localStorage.getItem('split_paid') || '{}');
+// ======================================================
+// 🔧 請將下方設定換成你的 Firebase 專案設定
+// ======================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyAJqQU1HB8kdzu37KgH8dnCTmRSYOH4FfU",
+  authDomain: "money-money-fe977.firebaseapp.com",
+  databaseURL: "https://money-money-fe977-default-rtdb.firebaseio.com",
+  projectId: "money-money-fe977",
+  storageBucket: "money-money-fe977.firebasestorage.app",
+  messagingSenderId: "903644617104",
+  appId: "1:903644617104:web:1aef4dadb89e550ace7b15",
+  measurementId: "G-1Z8CKLLMJ0"
+};
+// ======================================================
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const ref = db.ref('splitapp');
+
+let members = [];
+let expenses = [];
+let paidTxns = {};
+let groupName = '';
+
+function setStatus(state, text) {
+  const bar = document.getElementById('status-bar');
+  bar.className = state;
+  document.getElementById('status-text').textContent = text;
+}
+
+ref.on('value', snap => {
+  const data = snap.val() || {};
+  members = data.members || [];
+  expenses = data.expenses || [];
+  paidTxns = data.paidTxns || {};
+  groupName = data.groupName || '';
+  const input = document.getElementById('group-name-input');
+  if (input && document.activeElement !== input) input.value = groupName;
+  setStatus('connected', '已連線・即時同步');
+  const active = document.querySelector('.page.active');
+  const activeId = active ? active.id : '';
+  if (activeId === 'page-members') renderMembers();
+  if (activeId === 'page-expenses') renderExpenseForm();
+  if (activeId === 'page-all-expenses') renderAllExpenses();
+  if (activeId === 'page-settle') renderSettle();
+  renderMembers();
+}, err => {
+  setStatus('error', '連線失敗：' + err.message);
+});
 
 function save() {
-  localStorage.setItem('split_members', JSON.stringify(members));
-  localStorage.setItem('split_expenses', JSON.stringify(expenses));
-  localStorage.setItem('split_paid', JSON.stringify(paidTxns));
+  ref.set({ members, expenses, paidTxns, groupName });
+}
+
+function saveGroupName() {
+  groupName = document.getElementById('group-name-input').value;
+  ref.update({ groupName });
 }
 
 function showTab(tab) {
@@ -169,7 +229,6 @@ function addMember() {
   members.push(name);
   input.value = '';
   save();
-  renderMembers();
 }
 
 function removeMember(name) {
@@ -177,7 +236,6 @@ function removeMember(name) {
   members = members.filter(m => m !== name);
   expenses = expenses.filter(e => e.payer !== name);
   save();
-  renderMembers();
 }
 
 function renderMembers() {
@@ -282,7 +340,6 @@ function removeExpense(id) {
   if (!confirm('確定刪除「' + (e ? e.desc : '') + '」？')) return;
   expenses = expenses.filter(e => e.id !== id);
   save();
-  renderAllExpenses();
 }
 
 function renderSettle() {
@@ -327,52 +384,49 @@ function renderSettle() {
   if (txns.length === 0) {
     sl.innerHTML = '<div class="settled-msg">✅ 所有款項已結清！</div>';
   } else {
-    const pendingCount = txns.filter(t => !paidTxns[t.from + '→' + t.to]).length;
     sl.innerHTML = txns.map((t, i) => {
       const key = t.from + '→' + t.to;
       const paid = !!paidTxns[key];
       return `
-      <div class="settlement-row${paid ? ' paid' : ''}" id="txn-row-${i}">
+      <div class="settlement-row${paid ? ' paid' : ''}">
         <span><strong>${t.from}</strong><span class="arrow">→</span><strong>${t.to}</strong></span>
         <div style="display:flex;align-items:center;gap:10px">
           <span class="amt-badge">NT$${Math.round(t.amt).toLocaleString()}</span>
-          <label class="paid-check${paid ? ' done' : ''}" title="標記為已付款">
-            <input type="checkbox" ${paid ? 'checked' : ''} onchange="togglePaid('${key}', ${i}, this)" />
+          <label class="paid-check${paid ? ' done' : ''}">
+            <input type="checkbox" ${paid ? 'checked' : ''} onchange="togglePaid('${key}', this)" />
             ${paid ? '已付款' : '未付款'}
           </label>
         </div>
       </div>`;
     }).join('');
-    if (pendingCount === 0) {
+    if (txns.every(t => paidTxns[t.from + '→' + t.to])) {
       sl.innerHTML += '<div class="settled-msg" style="padding-top:0.5rem">✅ 所有款項皆已標記付清！</div>';
     }
   }
 }
 
-function togglePaid(key, idx, cb) {
-  if (cb.checked) {
-    paidTxns[key] = true;
-  } else {
-    delete paidTxns[key];
-  }
+function togglePaid(key, cb) {
+  if (cb.checked) paidTxns[key] = true;
+  else delete paidTxns[key];
   save();
-  renderSettle();
 }
 
 function resetAll() {
-  if (!confirm('確定要重置所有資料？\n成員名單與所有代墊記錄都會清空，此動作無法復原。')) return;
+  const pwd = prompt('請輸入重置密碼：');
+  if (pwd === null) return;
+  if (pwd !== '0330') { alert('密碼錯誤'); return; }
+  if (!confirm('確定要重置所有資料？\n此動作無法復原。')) return;
   members = [];
   expenses = [];
   paidTxns = {};
+  groupName = '';
   save();
-  renderMembers();
+  document.getElementById('group-name-input').value = '';
   showTab('members');
   alert('✓ 已重置所有資料');
 }
 
 function esc(s) { return s.replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
-
-renderMembers();
 </script>
 </body>
 </html>
