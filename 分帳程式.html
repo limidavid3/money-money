@@ -71,6 +71,22 @@
   #status-bar.connected { background: #E1F5EE; color: #0F6E56; border: 1px solid #9fe1cb; }
   #status-bar.error { background: #fef2f2; color: #c53030; border: 1px solid #f5c4c4; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .group-card { border: 1px solid #e0e0d8; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .group-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .group-name-field { flex: 1; height: 30px; padding: 0 8px; font-size: 13px; border: 1px solid #d5d5cf; border-radius: 6px; background: #fff; color: #1a1a1a; font-family: inherit; outline: none; }
+  .group-badge { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 20px; white-space: nowrap; }
+  .group-badge-0 { background: #E6F1FB; color: #185FA5; }
+  .group-badge-1 { background: #E1F5EE; color: #0F6E56; }
+  .group-badge-2 { background: #FAEEDA; color: #BA7517; }
+  .group-badge-3 { background: #FAECE7; color: #993C1D; }
+  .group-badge-4 { background: #EEEDFE; color: #534AB7; }
+  .group-members-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .group-member-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; border: 1px solid #e0e0d8; border-radius: 20px; cursor: pointer; user-select: none; }
+  .group-member-pill.in-group { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .section-divider { font-size: 11px; font-weight: 500; color: #aaa; text-transform: uppercase; letter-spacing: 0.05em; padding: 10px 0 4px; border-top: 1px solid #f0f0ec; margin-top: 4px; }
+  .section-divider:first-child { border-top: none; padding-top: 0; }
+  .collapse-toggle { background: none; border: none; cursor: pointer; font-size: 13px; color: #888; font-family: inherit; display: flex; align-items: center; gap: 4px; padding: 0; }
+  .collapse-toggle:hover { color: #333; }
 </style>
 </head>
 <body>
@@ -139,6 +155,17 @@
 
   <div id="page-settle" class="page">
     <div class="summary-grid" id="summary-grid"></div>
+    <div class="card" style="margin-bottom:0.75rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+        <h3 style="margin-bottom:0">⚙️ 優先付款群組</h3>
+        <button class="collapse-toggle" onclick="toggleGroupSettings()"><span id="group-toggle-icon">▾</span> <span id="group-toggle-text">收起</span></button>
+      </div>
+      <div id="group-settings-body">
+        <p style="font-size:12px;color:#aaa;margin-bottom:10px">同群組內的人優先互相付款，剩餘才與其他人結算。</p>
+        <div id="priority-groups-list"></div>
+        <button class="btn btn-primary" onclick="addPriorityGroup()" style="font-size:13px;height:32px;padding:0 12px;margin-top:4px">＋ 新增群組</button>
+      </div>
+    </div>
     <div class="card">
       <h3>結算清單</h3>
       <div id="settlement-list"></div>
@@ -174,6 +201,8 @@ let members = [];
 let expenses = [];
 let paidTxns = {};
 let groupName = '';
+let priorityGroups = [];
+let groupSettingsOpen = true;
 
 function setStatus(state, text) {
   const bar = document.getElementById('status-bar');
@@ -187,6 +216,7 @@ ref.on('value', snap => {
   expenses = data.expenses || [];
   paidTxns = data.paidTxns || {};
   groupName = data.groupName || '';
+  priorityGroups = data.priorityGroups || [];
   const input = document.getElementById('group-name-input');
   if (input && document.activeElement !== input) input.value = groupName;
   setStatus('connected', '已連線・即時同步');
@@ -195,14 +225,14 @@ ref.on('value', snap => {
   if (activeId === 'page-members') renderMembers();
   if (activeId === 'page-expenses') renderExpenseForm();
   if (activeId === 'page-all-expenses') renderAllExpenses();
-  if (activeId === 'page-settle') renderSettle();
+  if (activeId === 'page-settle') { renderGroupSettings(); renderSettle(); }
   renderMembers();
 }, err => {
   setStatus('error', '連線失敗：' + err.message);
 });
 
 function save() {
-  ref.set({ members, expenses, paidTxns, groupName });
+  ref.set({ members, expenses, paidTxns, groupName, priorityGroups });
 }
 
 function saveGroupName() {
@@ -218,7 +248,7 @@ function showTab(tab) {
   document.getElementById('page-'+tab).classList.add('active');
   if (tab === 'expenses') renderExpenseForm();
   if (tab === 'all-expenses') renderAllExpenses();
-  if (tab === 'settle') renderSettle();
+  if (tab === 'settle') { renderGroupSettings(); renderSettle(); }
 }
 
 function addMember() {
@@ -342,6 +372,27 @@ function removeExpense(id) {
   save();
 }
 
+function settleAmong(bal, memberList) {
+  const txns = [];
+  const creds = memberList.filter(m => bal[m] > 0.01).map(m => ({name: m, amt: bal[m]}));
+  const debts = memberList.filter(m => bal[m] < -0.01).map(m => ({name: m, amt: -bal[m]}));
+  creds.sort((a, b) => b.amt - a.amt);
+  debts.sort((a, b) => b.amt - a.amt);
+  let ci = 0, di = 0;
+  while (ci < creds.length && di < debts.length) {
+    const pay = Math.min(creds[ci].amt, debts[di].amt);
+    if (pay > 0.01) {
+      txns.push({ from: debts[di].name, to: creds[ci].name, amt: pay });
+      bal[creds[ci].name] -= pay;
+      bal[debts[di].name] += pay;
+    }
+    creds[ci].amt -= pay; debts[di].amt -= pay;
+    if (creds[ci].amt < 0.01) ci++;
+    if (debts[di].amt < 0.01) di++;
+  }
+  return txns;
+}
+
 function renderSettle() {
   const grid = document.getElementById('summary-grid');
   const sl = document.getElementById('settlement-list');
@@ -362,47 +413,127 @@ function renderSettle() {
     <div class="metric"><div class="metric-label">總支出</div><div class="metric-value">NT$${total.toLocaleString()}</div></div>
     <div class="metric"><div class="metric-label">代墊筆數</div><div class="metric-value">${expenses.length}</div></div>
     <div class="metric"><div class="metric-label">成員人數</div><div class="metric-value">${members.length}</div></div>`;
-  const creditors = [], debtors = [];
-  Object.entries(balance).forEach(([m, b]) => {
-    if (Math.abs(b) < 0.01) return;
-    if (b > 0) creditors.push({ name: m, amt: b });
-    else debtors.push({ name: m, amt: -b });
+
+  const sections = [];
+
+  // Step 1: Settle within each priority group
+  priorityGroups.forEach((g, gi) => {
+    const gMembers = (g.members || []).filter(m => members.includes(m));
+    if (gMembers.length < 2) return;
+    const txns = settleAmong(balance, gMembers);
+    if (txns.length > 0) sections.push({ label: g.name || ('群組 ' + (gi + 1)), colorIdx: gi, txns });
   });
-  creditors.sort((a, b) => b.amt - a.amt);
-  debtors.sort((a, b) => b.amt - a.amt);
-  const txns = [];
-  const c = creditors.map(x => ({...x}));
-  const d = debtors.map(x => ({...x}));
-  let ci = 0, di = 0;
-  while (ci < c.length && di < d.length) {
-    const pay = Math.min(c[ci].amt, d[di].amt);
-    if (pay > 0.01) txns.push({ from: d[di].name, to: c[ci].name, amt: pay });
-    c[ci].amt -= pay; d[di].amt -= pay;
-    if (c[ci].amt < 0.01) ci++;
-    if (d[di].amt < 0.01) di++;
-  }
-  if (txns.length === 0) {
+
+  // Step 2: Settle remaining across all members
+  const remaining = settleAmong(balance, members);
+  if (remaining.length > 0) sections.push({ label: '其他', colorIdx: -1, txns: remaining });
+
+  const allTxns = sections.flatMap(s => s.txns);
+
+  if (allTxns.length === 0) {
     sl.innerHTML = '<div class="settled-msg">✅ 所有款項已結清！</div>';
-  } else {
-    sl.innerHTML = txns.map((t, i) => {
-      const key = t.from + '→' + t.to;
-      const paid = !!paidTxns[key];
-      return `
-      <div class="settlement-row${paid ? ' paid' : ''}">
-        <span><strong>${t.from}</strong><span class="arrow">→</span><strong>${t.to}</strong></span>
-        <div style="display:flex;align-items:center;gap:10px">
-          <span class="amt-badge">NT$${Math.round(t.amt).toLocaleString()}</span>
-          <label class="paid-check${paid ? ' done' : ''}">
-            <input type="checkbox" ${paid ? 'checked' : ''} onchange="togglePaid('${key}', this)" />
-            ${paid ? '已付款' : '未付款'}
-          </label>
-        </div>
-      </div>`;
-    }).join('');
-    if (txns.every(t => paidTxns[t.from + '→' + t.to])) {
-      sl.innerHTML += '<div class="settled-msg" style="padding-top:0.5rem">✅ 所有款項皆已標記付清！</div>';
-    }
+    return;
   }
+
+  // 依付款人排序，相同付款人放在一起
+  allTxns.sort((a, b) => a.from.localeCompare(b.from, 'zh-TW'));
+
+  let html = '';
+  let lastFrom = null;
+  let num = 0;
+  allTxns.forEach(t => {
+    const key = t.from + '→' + t.to;
+    const paid = !!paidTxns[key];
+    if (t.from !== lastFrom) {
+      num++;
+      lastFrom = t.from;
+      html += `<div style="padding:${num === 1 ? '4px' : '14px'} 0 6px;display:flex;align-items:center;gap:8px">
+        <span style="background:#1a1a1a;color:#fff;font-size:13px;font-weight:500;padding:4px 12px;border-radius:20px">${num}. ${t.from}</span>
+        <span style="font-size:12px;color:#aaa">需付款給</span>
+      </div>`;
+    }
+    html += `
+    <div class="settlement-row${paid ? ' paid' : ''}">
+      <span style="padding-left:12px;font-size:14px;color:#444">${t.to}</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="amt-badge">NT$${Math.round(t.amt).toLocaleString()}</span>
+        <label class="paid-check${paid ? ' done' : ''}">
+          <input type="checkbox" ${paid ? 'checked' : ''} onchange="togglePaid('${key}', this)" />
+          ${paid ? '已付款' : '未付款'}
+        </label>
+      </div>
+    </div>`;
+  });
+
+  if (allTxns.every(t => paidTxns[t.from + '→' + t.to])) {
+    html += '<div class="settled-msg" style="padding-top:0.5rem">✅ 所有款項皆已標記付清！</div>';
+  }
+  sl.innerHTML = html;
+}
+
+function renderGroupSettings() {
+  const el = document.getElementById('priority-groups-list');
+  if (!el) return;
+  if (priorityGroups.length === 0) {
+    el.innerHTML = '<div style="font-size:13px;color:#bbb;margin-bottom:8px">尚未設定任何群組</div>';
+    return;
+  }
+  el.innerHTML = priorityGroups.map((g, gi) => {
+    const badgeClass = 'group-badge-' + (gi % 5);
+    return `
+    <div class="group-card">
+      <div class="group-card-header">
+        <span class="group-badge ${badgeClass}">群組 ${gi + 1}</span>
+        <input class="group-name-field" placeholder="群組名稱（選填）" value="${esc(g.name || '')}" oninput="updateGroupName(${gi}, this.value)" />
+        <button class="btn-danger" style="height:28px" onclick="removePriorityGroup(${gi})">刪除</button>
+      </div>
+      <div class="group-members-row">
+        ${members.length === 0
+          ? '<span style="font-size:12px;color:#bbb">請先新增成員</span>'
+          : members.map(m => {
+              const inGroup = (g.members || []).includes(m);
+              return `<span class="group-member-pill${inGroup ? ' in-group' : ''}" onclick="toggleGroupMember(${gi}, '${esc(m)}')">${inGroup ? '✓ ' : ''}${m}</span>`;
+            }).join('')
+        }
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleGroupSettings() {
+  groupSettingsOpen = !groupSettingsOpen;
+  document.getElementById('group-settings-body').style.display = groupSettingsOpen ? '' : 'none';
+  document.getElementById('group-toggle-icon').textContent = groupSettingsOpen ? '▾' : '▸';
+  document.getElementById('group-toggle-text').textContent = groupSettingsOpen ? '收起' : '展開';
+}
+
+function addPriorityGroup() {
+  priorityGroups.push({ name: '', members: [] });
+  save();
+  renderGroupSettings();
+}
+
+function removePriorityGroup(idx) {
+  priorityGroups.splice(idx, 1);
+  save();
+  renderGroupSettings();
+  renderSettle();
+}
+
+function updateGroupName(idx, name) {
+  priorityGroups[idx].name = name;
+  ref.update({ priorityGroups });
+}
+
+function toggleGroupMember(gi, name) {
+  const g = priorityGroups[gi];
+  if (!g.members) g.members = [];
+  const idx = g.members.indexOf(name);
+  if (idx >= 0) g.members.splice(idx, 1);
+  else g.members.push(name);
+  save();
+  renderGroupSettings();
+  renderSettle();
 }
 
 function togglePaid(key, cb) {
@@ -420,6 +551,7 @@ function resetAll() {
   expenses = [];
   paidTxns = {};
   groupName = '';
+  priorityGroups = [];
   save();
   document.getElementById('group-name-input').value = '';
   showTab('members');
