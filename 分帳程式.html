@@ -150,6 +150,11 @@
   </div>
 
   <div id="page-all-expenses" class="page">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:0.75rem;">
+      <button onclick="copyExpenses()" id="copy-expenses-btn" style="display:flex;align-items:center;gap:5px;font-size:13px;height:30px;padding:0 12px;border:1px solid #d5d5cf;border-radius:8px;background:#fff;cursor:pointer;font-family:inherit;color:#444;">
+        📋 複製明細
+      </button>
+    </div>
     <div id="all-expenses-list"></div>
   </div>
 
@@ -167,7 +172,12 @@
       </div>
     </div>
     <div class="card">
-      <h3>結算清單</h3>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+        <h3 style="margin-bottom:0">結算清單</h3>
+        <button onclick="copySettlement()" id="copy-btn" style="display:flex;align-items:center;gap:5px;font-size:13px;height:30px;padding:0 12px;border:1px solid #d5d5cf;border-radius:8px;background:#fff;cursor:pointer;font-family:inherit;color:#444;">
+          📋 複製
+        </button>
+      </div>
       <div id="settlement-list"></div>
     </div>
   </div>
@@ -556,6 +566,90 @@ function resetAll() {
   document.getElementById('group-name-input').value = '';
   showTab('members');
   alert('✓ 已重置所有資料');
+}
+
+function copySettlement() {
+  const balance = {};
+  members.forEach(m => balance[m] = 0);
+  expenses.forEach(e => {
+    const share = e.amount / e.split.length;
+    balance[e.payer] = (balance[e.payer] || 0) + e.amount;
+    e.split.forEach(m => { balance[m] = (balance[m] || 0) - share; });
+  });
+
+  const allTxns = [];
+  const bal = {...balance};
+  priorityGroups.forEach(g => {
+    const gm = (g.members || []).filter(m => members.includes(m));
+    settleAmong(bal, gm).forEach(t => allTxns.push(t));
+  });
+  settleAmong(bal, members).forEach(t => allTxns.push(t));
+
+  if (allTxns.length === 0) {
+    navigator.clipboard.writeText('所有款項已結清 ✅').then(() => flashCopyBtn('已複製！'));
+    return;
+  }
+
+  allTxns.sort((a, b) => a.from.localeCompare(b.from, 'zh-TW'));
+
+  const total = expenses.reduce((s, e) => s + e.amount, 0);
+  const title = groupName ? `💸 ${groupName} 分帳結果` : '💸 分帳結果';
+  let lines = [title, `總支出：NT$${total.toLocaleString()}`, ''];
+
+  let lastFrom = null, num = 0;
+  allTxns.forEach(t => {
+    if (t.from !== lastFrom) {
+      num++;
+      lastFrom = t.from;
+      lines.push(`${num}. ${t.from} 需付款給：`);
+    }
+    lines.push(`   → ${t.to}　NT$${Math.round(t.amt).toLocaleString()}`);
+  });
+
+  navigator.clipboard.writeText(lines.join('\n')).then(() => flashCopyBtn('已複製！')).catch(() => flashCopyBtn('失敗'));
+}
+
+function copyExpenses() {
+  if (expenses.length === 0) { alert('尚無代墊款項記錄'); return; }
+
+  const title = groupName ? `📋 ${groupName} 代墊明細` : '📋 代墊明細';
+  const total = expenses.reduce((s, e) => s + e.amount, 0);
+  const lines = [title, `總支出：NT$${total.toLocaleString()}`, ''];
+
+  const grouped = {};
+  expenses.forEach(e => { if (!grouped[e.payer]) grouped[e.payer] = []; grouped[e.payer].push(e); });
+
+  Object.entries(grouped).forEach(([payer, exps]) => {
+    lines.push(`【${payer}】`);
+    exps.forEach(e => {
+      const perPerson = Math.round(e.amount / e.split.length);
+      lines.push(`  ${e.desc}　NT$${e.amount.toLocaleString()}`);
+      lines.push(`  分攤：${e.split.join('、')}（每人 NT$${perPerson.toLocaleString()}）`);
+    });
+    const sub = exps.reduce((s, e) => s + e.amount, 0);
+    lines.push(`  小計：NT$${sub.toLocaleString()}`);
+    lines.push('');
+  });
+
+  navigator.clipboard.writeText(lines.join('\n').trimEnd())
+    .then(() => flashExpensesBtn('已複製！'))
+    .catch(() => flashExpensesBtn('失敗'));
+}
+
+function flashExpensesBtn(text) {
+  const btn = document.getElementById('copy-expenses-btn');
+  const orig = btn.innerHTML;
+  btn.innerHTML = '✅ ' + text;
+  btn.style.color = '#0F6E56';
+  setTimeout(() => { btn.innerHTML = orig; btn.style.color = '#444'; }, 2000);
+}
+
+function flashCopyBtn(text) {
+  const btn = document.getElementById('copy-btn');
+  const orig = btn.innerHTML;
+  btn.innerHTML = '✅ ' + text;
+  btn.style.color = '#0F6E56';
+  setTimeout(() => { btn.innerHTML = orig; btn.style.color = '#444'; }, 2000);
 }
 
 function esc(s) { return s.replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
