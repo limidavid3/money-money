@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>分帳小工具</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f5f3; color: #1a1a1a; min-height: 100vh; }
+  .app { max-width: 680px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 22px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e0e0d8; margin-bottom: 1.5rem; }
+  .tab { padding: 8px 16px; font-size: 14px; cursor: pointer; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; color: #666; background: transparent; font-family: inherit; }
+  .tab.active { border-color: #e0e0d8; border-bottom-color: #f5f5f3; color: #1a1a1a; font-weight: 500; background: #f5f5f3; margin-bottom: -1px; }
+  .tab:hover:not(.active) { color: #333; background: #eee; }
+  .card { background: #fff; border: 1px solid #e8e8e4; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 0.75rem; }
+  .card h3 { font-size: 15px; font-weight: 500; margin-bottom: 0.75rem; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 0.75rem; }
+  .row:last-child { margin-bottom: 0; }
+  label { font-size: 13px; color: #666; white-space: nowrap; min-width: 56px; }
+  input[type=text], input[type=number], select {
+    flex: 1; height: 36px; padding: 0 10px; font-size: 14px;
+    border: 1px solid #d5d5cf; border-radius: 8px; background: #fff;
+    color: #1a1a1a; font-family: inherit; outline: none;
+  }
+  input[type=text]:focus, input[type=number]:focus, select:focus { border-color: #888; }
+  .btn { height: 36px; padding: 0 14px; font-size: 13px; cursor: pointer; border-radius: 8px; font-family: inherit; }
+  .btn-primary { background: #1a1a1a; color: #fff; border: none; }
+  .btn-primary:hover { background: #333; }
+  .btn-wide { width: 100%; height: 40px; font-size: 14px; margin-top: 4px; }
+  .btn-danger { background: transparent; border: 1px solid #e5b8b8; color: #c53030; font-size: 12px; height: 26px; padding: 0 8px; border-radius: 6px; cursor: pointer; font-family: inherit; }
+  .btn-danger:hover { background: #fef2f2; }
+  .member-tag { display: inline-flex; align-items: center; gap: 6px; background: #f0f0ec; border: 1px solid #e0e0d8; border-radius: 20px; padding: 4px 10px 4px 12px; font-size: 13px; margin: 3px; }
+  .tag-remove { cursor: pointer; font-size: 18px; color: #999; border: none; background: none; padding: 0; line-height: 0.9; }
+  .tag-remove:hover { color: #c53030; }
+  .tags-area { min-height: 44px; padding: 6px; border: 1px solid #e0e0d8; border-radius: 8px; margin-bottom: 0.75rem; }
+  .expense-item { display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #f0f0ec; font-size: 14px; }
+  .expense-item:last-child { border-bottom: none; }
+  .expense-meta { font-size: 12px; color: #888; margin-top: 3px; line-height: 1.5; }
+  .amount { font-weight: 500; font-size: 15px; }
+  .settlement-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f0f0ec; font-size: 14px; }
+  .settlement-row:last-child { border-bottom: none; }
+  .settlement-row.paid { opacity: 0.4; }
+  .settlement-row.paid .amt-badge { background: #f0f0ec; color: #888; }
+  .arrow { color: #aaa; margin: 0 8px; }
+  .amt-badge { font-weight: 500; color: #0F6E56; background: #E1F5EE; padding: 4px 12px; border-radius: 20px; font-size: 13px; }
+  .cb-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+  .cb-label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; padding: 5px 10px; border: 1px solid #e0e0d8; border-radius: 20px; user-select: none; }
+  .cb-label:hover { border-color: #999; }
+  .cb-label input { display: none; }
+  .cb-label.checked { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .empty { color: #bbb; font-size: 14px; text-align: center; padding: 2rem 0; }
+  .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 1rem; }
+  .metric { background: #fff; border: 1px solid #e8e8e4; border-radius: 8px; padding: 0.75rem 1rem; }
+  .metric-label { font-size: 12px; color: #888; margin-bottom: 4px; }
+  .metric-value { font-size: 20px; font-weight: 500; }
+  .select-all-btn { font-size: 12px; color: #888; cursor: pointer; border: none; background: none; padding: 0; text-decoration: underline; font-family: inherit; }
+  .select-all-btn:hover { color: #333; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .subtotal { padding-top: 8px; font-size: 13px; color: #888; font-weight: 500; border-top: 1px dashed #e8e8e4; margin-top: 4px; }
+  .settled-msg { text-align: center; padding: 2rem; color: #0F6E56; font-size: 15px; }
+  .cb-split-area { border: 1px solid #e0e0d8; border-radius: 8px; padding: 10px 12px; margin-bottom: 0.75rem; }
+  .cb-split-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .cb-split-label { font-size: 13px; color: #666; }
+  .paid-check { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: #888; white-space: nowrap; flex-shrink: 0; user-select: none; }
+  .paid-check input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: #0F6E56; }
+  .paid-check.done { color: #0F6E56; font-weight: 500; }
+  #status-bar { font-size: 12px; padding: 5px 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px; }
+  #status-bar.connecting { background: #fef9e7; color: #856404; border: 1px solid #f0d060; }
+  #status-bar.connected { background: #E1F5EE; color: #0F6E56; border: 1px solid #9fe1cb; }
+  #status-bar.error { background: #fef2f2; color: #c53030; border: 1px solid #f5c4c4; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .group-card { border: 1px solid #e0e0d8; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .group-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .group-name-field { flex: 1; height: 30px; padding: 0 8px; font-size: 13px; border: 1px solid #d5d5cf; border-radius: 6px; background: #fff; color: #1a1a1a; font-family: inherit; outline: none; }
+  .group-badge { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 20px; white-space: nowrap; }
+  .group-badge-0 { background: #E6F1FB; color: #185FA5; }
+  .group-badge-1 { background: #E1F5EE; color: #0F6E56; }
+  .group-badge-2 { background: #FAEEDA; color: #BA7517; }
+  .group-badge-3 { background: #FAECE7; color: #993C1D; }
+  .group-badge-4 { background: #EEEDFE; color: #534AB7; }
+  .group-members-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .group-member-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; border: 1px solid #e0e0d8; border-radius: 20px; cursor: pointer; user-select: none; }
+  .group-member-pill.in-group { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .section-divider { font-size: 11px; font-weight: 500; color: #aaa; text-transform: uppercase; letter-spacing: 0.05em; padding: 10px 0 4px; border-top: 1px solid #f0f0ec; margin-top: 4px; }
+  .section-divider:first-child { border-top: none; padding-top: 0; }
+  .collapse-toggle { background: none; border: none; cursor: pointer; font-size: 13px; color: #888; font-family: inherit; display: flex; align-items: center; gap: 4px; padding: 0; }
+  .collapse-toggle:hover { color: #333; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+    <h1>💸 分帳小工具</h1>
+    <button class="btn" onclick="resetAll()" style="font-size:13px;border:1px solid #e5b8b8;color:#c53030;background:transparent;">🗑 重置</button>
+  </div>
+  <div style="margin-bottom:0.75rem;">
+    <span id="status-bar" class="connecting"><span class="dot"></span><span id="status-text">連線中...</span></span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:1.25rem;">
+    <span style="font-size:13px;color:#666;white-space:nowrap;">群組名稱</span>
+    <input type="text" id="group-name-input" placeholder="輸入這次分帳的群組名稱…" style="flex:1;height:36px;" oninput="saveGroupName()" />
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('members')">👥 成員</button>
+    <button class="tab" onclick="showTab('expenses')">🧾 代墊款項</button>
+    <button class="tab" onclick="showTab('all-expenses')">📋 明細總覽</button>
+    <button class="tab" onclick="showTab('settle')">🧮 結算</button>
+  </div>
+
+  <div id="page-members" class="page active">
+    <div class="card">
+      <h3>新增成員</h3>
+      <div class="row">
+        <input type="text" id="member-input" placeholder="輸入姓名後按 Enter 或點新增" onkeydown="if(event.key==='Enter')addMember()" />
+        <button class="btn btn-primary" onclick="addMember()">＋ 新增</button>
+      </div>
+      <div class="tags-area" id="members-area">
+        <span class="empty">尚未新增任何成員</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="page-expenses" class="page">
+    <div class="card">
+      <h3>新增代墊款項</h3>
+      <div class="row">
+        <label>付款人</label>
+        <select id="payer-select"></select>
+      </div>
+      <div class="row">
+        <label>說明</label>
+        <input type="text" id="expense-desc" placeholder="例：晚餐、計程車、住宿…" />
+      </div>
+      <div class="row">
+        <label>金額</label>
+        <input type="number" id="expense-amount" placeholder="NT$" min="0" step="1" />
+      </div>
+      <div class="cb-split-area">
+        <div class="cb-split-header">
+          <span class="cb-split-label">分攤成員</span>
+          <button class="select-all-btn" onclick="toggleAllMembers()">全選 / 取消全選</button>
+        </div>
+        <div class="cb-group" id="split-members"></div>
+      </div>
+      <button class="btn btn-primary btn-wide" onclick="addExpense()">＋ 新增這筆款項</button>
+    </div>
+  </div>
+
+  <div id="page-all-expenses" class="page">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:0.75rem;">
+      <button onclick="copyExpenses()" id="copy-expenses-btn" style="display:flex;align-items:center;gap:5px;font-size:13px;height:30px;padding:0 12px;border:1px solid #d5d5cf;border-radius:8px;background:#fff;cursor:pointer;font-family:inherit;color:#444;">
+        📋 複製明細
+      </button>
+    </div>
+    <div id="all-expenses-list"></div>
+  </div>
+
+  <div id="page-settle" class="page">
+    <div class="summary-grid" id="summary-grid"></div>
+    <div class="card" style="margin-bottom:0.75rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+        <h3 style="margin-bottom:0">⚙️ 優先付款群組</h3>
+        <button class="collapse-toggle" onclick="toggleGroupSettings()"><span id="group-toggle-icon">▾</span> <span id="group-toggle-text">收起</span></button>
+      </div>
+      <div id="group-settings-body">
+        <p style="font-size:12px;color:#aaa;margin-bottom:10px">同群組內的人優先互相付款，剩餘才與其他人結算。</p>
+        <div id="priority-groups-list"></div>
+        <button class="btn btn-primary" onclick="addPriorityGroup()" style="font-size:13px;height:32px;padding:0 12px;margin-top:4px">＋ 新增群組</button>
+      </div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+        <h3 style="margin-bottom:0">結算清單</h3>
+        <button onclick="copySettlement()" id="copy-btn" style="display:flex;align-items:center;gap:5px;font-size:13px;height:30px;padding:0 12px;border:1px solid #d5d5cf;border-radius:8px;background:#fff;cursor:pointer;font-family:inherit;color:#444;">
+          📋 複製
+        </button>
+      </div>
+      <div id="settlement-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+// ======================================================
+// 🔧 請將下方設定換成你的 Firebase 專案設定
+// ======================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyAJqQU1HB8kdzu37KgH8dnCTmRSYOH4FfU",
+  authDomain: "money-money-fe977.firebaseapp.com",
+  databaseURL: "https://money-money-fe977-default-rtdb.firebaseio.com",
+  projectId: "money-money-fe977",
+  storageBucket: "money-money-fe977.firebasestorage.app",
+  messagingSenderId: "903644617104",
+  appId: "1:903644617104:web:1aef4dadb89e550ace7b15",
+  measurementId: "G-1Z8CKLLMJ0"
+};
+// ======================================================
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const ref = db.ref('splitapp');
+
+let members = [];
+let expenses = [];
+let paidTxns = {};
+let groupName = '';
+let priorityGroups = [];
+let groupSettingsOpen = true;
+
+function setStatus(state, text) {
+  const bar = document.getElementById('status-bar');
+  bar.className = state;
+  document.getElementById('status-text').textContent = text;
+}
+
+ref.on('value', snap => {
+  const data = snap.val() || {};
+  members = data.members || [];
+  expenses = data.expenses || [];
+  paidTxns = data.paidTxns || {};
+  groupName = data.groupName || '';
+  priorityGroups = data.priorityGroups || [];
+  const input = document.getElementById('group-name-input');
+  if (input && document.activeElement !== input) input.value = groupName;
+  setStatus('connected', '已連線・即時同步');
+  const active = document.querySelector('.page.active');
+  const activeId = active ? active.id : '';
+  if (activeId === 'page-members') renderMembers();
+  if (activeId === 'page-expenses') renderExpenseForm();
+  if (activeId === 'page-all-expenses') renderAllExpenses();
+  if (activeId === 'page-settle') { renderGroupSettings(); renderSettle(); }
+  renderMembers();
+}, err => {
+  setStatus('error', '連線失敗：' + err.message);
+});
+
+function save() {
+  ref.set({ members, expenses, paidTxns, groupName, priorityGroups });
+}
+
+function saveGroupName() {
+  groupName = document.getElementById('group-name-input').value;
+  ref.update({ groupName });
+}
+
+function showTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const tabs = ['members','expenses','all-expenses','settle'];
+  document.querySelectorAll('.tab')[tabs.indexOf(tab)].classList.add('active');
+  document.getElementById('page-'+tab).classList.add('active');
+  if (tab === 'expenses') renderExpenseForm();
+  if (tab === 'all-expenses') renderAllExpenses();
+  if (tab === 'settle') { renderGroupSettings(); renderSettle(); }
+}
+
+function addMember() {
+  const input = document.getElementById('member-input');
+  const name = input.value.trim();
+  if (!name) return;
+  if (members.includes(name)) { alert('「' + name + '」已存在'); input.value = ''; return; }
+  members.push(name);
+  input.value = '';
+  save();
+}
+
+function removeMember(name) {
+  if (!confirm('確定刪除「' + name + '」？與此成員相關的代墊記錄也會一併刪除。')) return;
+  members = members.filter(m => m !== name);
+  expenses = expenses.filter(e => e.payer !== name);
+  save();
+}
+
+function renderMembers() {
+  const area = document.getElementById('members-area');
+  if (members.length === 0) {
+    area.innerHTML = '<span class="empty">尚未新增任何成員</span>';
+    return;
+  }
+  area.innerHTML = members.map(m =>
+    `<span class="member-tag">${m}<button class="tag-remove" onclick="removeMember('${esc(m)}')">×</button></span>`
+  ).join('');
+}
+
+function renderExpenseForm() {
+  const sel = document.getElementById('payer-select');
+  if (members.length === 0) {
+    sel.innerHTML = '<option>請先新增成員</option>';
+    document.getElementById('split-members').innerHTML = '<span style="font-size:13px;color:#bbb">請先新增成員</span>';
+    return;
+  }
+  sel.innerHTML = members.map(m => `<option value="${esc(m)}">${m}</option>`).join('');
+  renderSplitCheckboxes();
+}
+
+function renderSplitCheckboxes() {
+  const cbg = document.getElementById('split-members');
+  cbg.innerHTML = members.map(m =>
+    `<label class="cb-label checked" data-name="${esc(m)}" onclick="toggleCb(this)">✓ ${m}<input type="checkbox" value="${esc(m)}" checked /></label>`
+  ).join('');
+}
+
+function toggleCb(label) {
+  const cb = label.querySelector('input');
+  cb.checked = !cb.checked;
+  label.classList.toggle('checked', cb.checked);
+  const name = label.dataset.name;
+  label.innerHTML = (cb.checked ? '✓ ' : '') + name + `<input type="checkbox" value="${esc(name)}" ${cb.checked ? 'checked' : ''} />`;
+  label.onclick = function() { toggleCb(this); };
+}
+
+function toggleAllMembers() {
+  const labels = document.querySelectorAll('#split-members .cb-label');
+  const allChecked = Array.from(labels).every(l => l.classList.contains('checked'));
+  labels.forEach(label => {
+    const cb = label.querySelector('input');
+    cb.checked = !allChecked;
+    label.classList.toggle('checked', !allChecked);
+    const name = label.dataset.name;
+    label.innerHTML = (!allChecked ? '✓ ' : '') + name + `<input type="checkbox" value="${esc(name)}" ${!allChecked ? 'checked' : ''} />`;
+    label.onclick = function() { toggleCb(this); };
+  });
+}
+
+function addExpense() {
+  if (members.length === 0) { alert('請先新增成員'); return; }
+  const payer = document.getElementById('payer-select').value;
+  const desc = document.getElementById('expense-desc').value.trim();
+  const amount = parseFloat(document.getElementById('expense-amount').value);
+  const split = Array.from(document.querySelectorAll('#split-members input:checked')).map(b => b.value);
+  if (!desc) { alert('請輸入說明'); return; }
+  if (!amount || amount <= 0) { alert('請輸入有效金額'); return; }
+  if (split.length === 0) { alert('請選擇至少一位分攤成員'); return; }
+  expenses.push({ id: Date.now(), payer, desc, amount, split, date: new Date().toLocaleDateString('zh-TW') });
+  save();
+  document.getElementById('expense-desc').value = '';
+  document.getElementById('expense-amount').value = '';
+  renderSplitCheckboxes();
+  alert('✓ 已新增「' + desc + '」NT$' + amount.toLocaleString());
+}
+
+function renderAllExpenses() {
+  const el = document.getElementById('all-expenses-list');
+  if (expenses.length === 0) {
+    el.innerHTML = '<div class="empty">尚無代墊款項記錄</div>';
+    return;
+  }
+  const grouped = {};
+  expenses.forEach(e => { if (!grouped[e.payer]) grouped[e.payer] = []; grouped[e.payer].push(e); });
+  el.innerHTML = Object.entries(grouped).map(([payer, exps]) => `
+    <div class="card">
+      <h3>${payer}</h3>
+      ${exps.map(e => `
+        <div class="expense-item">
+          <div>
+            <div>${e.desc}</div>
+            <div class="expense-meta">
+              分攤：${e.split.join('、')}<br>
+              每人 NT$${Math.round(e.amount / e.split.length).toLocaleString()} ／ ${e.date}
+            </div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;margin-left:12px">
+            <div class="amount">NT$${e.amount.toLocaleString()}</div>
+            <button class="btn-danger" onclick="removeExpense(${e.id})" style="margin-top:6px">刪除</button>
+          </div>
+        </div>`).join('')}
+      <div class="subtotal">小計：NT$${exps.reduce((s, e) => s + e.amount, 0).toLocaleString()}</div>
+    </div>`).join('');
+}
+
+function removeExpense(id) {
+  const e = expenses.find(x => x.id === id);
+  if (!confirm('確定刪除「' + (e ? e.desc : '') + '」？')) return;
+  expenses = expenses.filter(e => e.id !== id);
+  save();
+}
+
+function settleAmong(bal, memberList) {
+  const txns = [];
+  const creds = memberList.filter(m => bal[m] > 0.01).map(m => ({name: m, amt: bal[m]}));
+  const debts = memberList.filter(m => bal[m] < -0.01).map(m => ({name: m, amt: -bal[m]}));
+  creds.sort((a, b) => b.amt - a.amt);
+  debts.sort((a, b) => b.amt - a.amt);
+  let ci = 0, di = 0;
+  while (ci < creds.length && di < debts.length) {
+    const pay = Math.min(creds[ci].amt, debts[di].amt);
+    if (pay > 0.01) {
+      txns.push({ from: debts[di].name, to: creds[ci].name, amt: pay });
+      bal[creds[ci].name] -= pay;
+      bal[debts[di].name] += pay;
+    }
+    creds[ci].amt -= pay; debts[di].amt -= pay;
+    if (creds[ci].amt < 0.01) ci++;
+    if (debts[di].amt < 0.01) di++;
+  }
+  return txns;
+}
+
+function renderSettle() {
+  const grid = document.getElementById('summary-grid');
+  const sl = document.getElementById('settlement-list');
+  if (members.length === 0 || expenses.length === 0) {
+    grid.innerHTML = '';
+    sl.innerHTML = '<div class="empty">請先新增成員與代墊款項</div>';
+    return;
+  }
+  const balance = {};
+  members.forEach(m => balance[m] = 0);
+  expenses.forEach(e => {
+    const share = e.amount / e.split.length;
+    balance[e.payer] = (balance[e.payer] || 0) + e.amount;
+    e.split.forEach(m => { balance[m] = (balance[m] || 0) - share; });
+  });
+  const total = expenses.reduce((s, e) => s + e.amount, 0);
+  grid.innerHTML = `
+    <div class="metric"><div class="metric-label">總支出</div><div class="metric-value">NT$${total.toLocaleString()}</div></div>
+    <div class="metric"><div class="metric-label">代墊筆數</div><div class="metric-value">${expenses.length}</div></div>
+    <div class="metric"><div class="metric-label">成員人數</div><div class="metric-value">${members.length}</div></div>`;
+
+  const sections = [];
+
+  // Step 1: Settle within each priority group
+  priorityGroups.forEach((g, gi) => {
+    const gMembers = (g.members || []).filter(m => members.includes(m));
+    if (gMembers.length < 2) return;
+    const txns = settleAmong(balance, gMembers);
+    if (txns.length > 0) sections.push({ label: g.name || ('群組 ' + (gi + 1)), colorIdx: gi, txns });
+  });
+
+  // Step 2: Settle remaining across all members
+  const remaining = settleAmong(balance, members);
+  if (remaining.length > 0) sections.push({ label: '其他', colorIdx: -1, txns: remaining });
+
+  const allTxns = sections.flatMap(s => s.txns);
+
+  if (allTxns.length === 0) {
+    sl.innerHTML = '<div class="settled-msg">✅ 所有款項已結清！</div>';
+    return;
+  }
+
+  // 依付款人排序，相同付款人放在一起
+  allTxns.sort((a, b) => a.from.localeCompare(b.from, 'zh-TW'));
+
+  let html = '';
+  let lastFrom = null;
+  let num = 0;
+  allTxns.forEach(t => {
+    const key = t.from + '→' + t.to;
+    const paid = !!paidTxns[key];
+    if (t.from !== lastFrom) {
+      num++;
+      lastFrom = t.from;
+      html += `<div style="padding:${num === 1 ? '4px' : '14px'} 0 6px;display:flex;align-items:center;gap:8px">
+        <span style="background:#1a1a1a;color:#fff;font-size:13px;font-weight:500;padding:4px 12px;border-radius:20px">${num}. ${t.from}</span>
+        <span style="font-size:12px;color:#aaa">需付款給</span>
+      </div>`;
+    }
+    html += `
+    <div class="settlement-row${paid ? ' paid' : ''}">
+      <span style="padding-left:12px;font-size:14px;color:#444">${t.to}</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="amt-badge">NT$${Math.round(t.amt).toLocaleString()}</span>
+        <label class="paid-check${paid ? ' done' : ''}">
+          <input type="checkbox" ${paid ? 'checked' : ''} onchange="togglePaid('${key}', this)" />
+          ${paid ? '已付款' : '未付款'}
+        </label>
+      </div>
+    </div>`;
+  });
+
+  if (allTxns.every(t => paidTxns[t.from + '→' + t.to])) {
+    html += '<div class="settled-msg" style="padding-top:0.5rem">✅ 所有款項皆已標記付清！</div>';
+  }
+  sl.innerHTML = html;
+}
+
+function renderGroupSettings() {
+  const el = document.getElementById('priority-groups-list');
+  if (!el) return;
+  if (priorityGroups.length === 0) {
+    el.innerHTML = '<div style="font-size:13px;color:#bbb;margin-bottom:8px">尚未設定任何群組</div>';
+    return;
+  }
+  el.innerHTML = priorityGroups.map((g, gi) => {
+    const badgeClass = 'group-badge-' + (gi % 5);
+    return `
+    <div class="group-card">
+      <div class="group-card-header">
+        <span class="group-badge ${badgeClass}">群組 ${gi + 1}</span>
+        <input class="group-name-field" placeholder="群組名稱（選填）" value="${esc(g.name || '')}" oninput="updateGroupName(${gi}, this.value)" />
+        <button class="btn-danger" style="height:28px" onclick="removePriorityGroup(${gi})">刪除</button>
+      </div>
+      <div class="group-members-row">
+        ${members.length === 0
+          ? '<span style="font-size:12px;color:#bbb">請先新增成員</span>'
+          : members.map(m => {
+              const inGroup = (g.members || []).includes(m);
+              return `<span class="group-member-pill${inGroup ? ' in-group' : ''}" onclick="toggleGroupMember(${gi}, '${esc(m)}')">${inGroup ? '✓ ' : ''}${m}</span>`;
+            }).join('')
+        }
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleGroupSettings() {
+  groupSettingsOpen = !groupSettingsOpen;
+  document.getElementById('group-settings-body').style.display = groupSettingsOpen ? '' : 'none';
+  document.getElementById('group-toggle-icon').textContent = groupSettingsOpen ? '▾' : '▸';
+  document.getElementById('group-toggle-text').textContent = groupSettingsOpen ? '收起' : '展開';
+}
+
+function addPriorityGroup() {
+  priorityGroups.push({ name: '', members: [] });
+  save();
+  renderGroupSettings();
+}
+
+function removePriorityGroup(idx) {
+  priorityGroups.splice(idx, 1);
+  save();
+  renderGroupSettings();
+  renderSettle();
+}
+
+function updateGroupName(idx, name) {
+  priorityGroups[idx].name = name;
+  ref.update({ priorityGroups });
+}
+
+function toggleGroupMember(gi, name) {
+  const g = priorityGroups[gi];
+  if (!g.members) g.members = [];
+  const idx = g.members.indexOf(name);
+  if (idx >= 0) g.members.splice(idx, 1);
+  else g.members.push(name);
+  save();
+  renderGroupSettings();
+  renderSettle();
+}
+
+function togglePaid(key, cb) {
+  if (cb.checked) paidTxns[key] = true;
+  else delete paidTxns[key];
+  save();
+}
+
+function resetAll() {
+  const pwd = prompt('請輸入重置密碼：');
+  if (pwd === null) return;
+  if (pwd !== '0330') { alert('密碼錯誤'); return; }
+  if (!confirm('確定要重置所有資料？\n此動作無法復原。')) return;
+  members = [];
+  expenses = [];
+  paidTxns = {};
+  groupName = '';
+  priorityGroups = [];
+  save();
+  document.getElementById('group-name-input').value = '';
+  showTab('members');
+  alert('✓ 已重置所有資料');
+}
+
+function copySettlement() {
+  const balance = {};
+  members.forEach(m => balance[m] = 0);
+  expenses.forEach(e => {
+    const share = e.amount / e.split.length;
+    balance[e.payer] = (balance[e.payer] || 0) + e.amount;
+    e.split.forEach(m => { balance[m] = (balance[m] || 0) - share; });
+  });
+
+  const allTxns = [];
+  const bal = {...balance};
+  priorityGroups.forEach(g => {
+    const gm = (g.members || []).filter(m => members.includes(m));
+    settleAmong(bal, gm).forEach(t => allTxns.push(t));
+  });
+  settleAmong(bal, members).forEach(t => allTxns.push(t));
+
+  if (allTxns.length === 0) {
+    navigator.clipboard.writeText('所有款項已結清 ✅').then(() => flashCopyBtn('已複製！'));
+    return;
+  }
+
+  allTxns.sort((a, b) => a.from.localeCompare(b.from, 'zh-TW'));
+
+  const total = expenses.reduce((s, e) => s + e.amount, 0);
+  const title = groupName ? `💸 ${groupName} 分帳結果` : '💸 分帳結果';
+  let lines = [title, `總支出：NT$${total.toLocaleString()}`, ''];
+
+  let lastFrom = null, num = 0;
+  allTxns.forEach(t => {
+    if (t.from !== lastFrom) {
+      num++;
+      lastFrom = t.from;
+      lines.push(`${num}. ${t.from} 需付款給：`);
+    }
+    lines.push(`   → ${t.to}　NT$${Math.round(t.amt).toLocaleString()}`);
+  });
+
+  navigator.clipboard.writeText(lines.join('\n')).then(() => flashCopyBtn('已複製！')).catch(() => flashCopyBtn('失敗'));
+}
+
+function copyExpenses() {
+  if (expenses.length === 0) { alert('尚無代墊款項記錄'); return; }
+
+  const title = groupName ? `📋 ${groupName} 代墊明細` : '📋 代墊明細';
+  const total = expenses.reduce((s, e) => s + e.amount, 0);
+  const lines = [title, `總支出：NT$${total.toLocaleString()}`, ''];
+
+  const grouped = {};
+  expenses.forEach(e => { if (!grouped[e.payer]) grouped[e.payer] = []; grouped[e.payer].push(e); });
+
+  Object.entries(grouped).forEach(([payer, exps]) => {
+    lines.push(`【${payer}】`);
+    exps.forEach(e => {
+      const perPerson = Math.round(e.amount / e.split.length);
+      lines.push(`  ${e.desc}　NT$${e.amount.toLocaleString()}`);
+      lines.push(`  分攤：${e.split.join('、')}（每人 NT$${perPerson.toLocaleString()}）`);
+    });
+    const sub = exps.reduce((s, e) => s + e.amount, 0);
+    lines.push(`  小計：NT$${sub.toLocaleString()}`);
+    lines.push('');
+  });
+
+  navigator.clipboard.writeText(lines.join('\n').trimEnd())
+    .then(() => flashExpensesBtn('已複製！'))
+    .catch(() => flashExpensesBtn('失敗'));
+}
+
+function flashExpensesBtn(text) {
+  const btn = document.getElementById('copy-expenses-btn');
+  const orig = btn.innerHTML;
+  btn.innerHTML = '✅ ' + text;
+  btn.style.color = '#0F6E56';
+  setTimeout(() => { btn.innerHTML = orig; btn.style.color = '#444'; }, 2000);
+}
+
+function flashCopyBtn(text) {
+  const btn = document.getElementById('copy-btn');
+  const orig = btn.innerHTML;
+  btn.innerHTML = '✅ ' + text;
+  btn.style.color = '#0F6E56';
+  setTimeout(() => { btn.innerHTML = orig; btn.style.color = '#444'; }, 2000);
+}
+
+function esc(s) { return s.replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+</script>
+</body>
+</html>
